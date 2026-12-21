@@ -4,7 +4,6 @@ import cors from 'cors'
 import mongoose from 'mongoose'
 import bcrypt from 'bcryptjs'
 import jwt from 'jsonwebtoken'
-import multer from 'multer'
 import crypto from 'crypto'
 import path from 'path'
 import fs from 'fs'
@@ -19,15 +18,6 @@ const app = express()
 app.use(cors()); app.use(express.json({ limit: '300kb' }))
 
 const uploadDir = path.join(__dirname, 'uploads'); fs.mkdirSync(uploadDir, { recursive: true })
-const upload = multer({
-  storage: multer.diskStorage({
-    destination: uploadDir,
-    filename: (_, f, cb) => cb(null, crypto.randomBytes(12).toString('hex') + path.extname(f.originalname).toLowerCase().slice(0, 6))
-  }),
-  limits: { fileSize: 5 * 1024 * 1024 },
-  fileFilter: (_, f, cb) => cb(null, /^image\//.test(f.mimetype))
-})
-
 /* ---------- auth ---------- */
 const roleFor = email => (email === ADMIN_EMAIL.trim().toLowerCase() ? 'admin' : 'user')
 const sign = u => jwt.sign({ id: u._id }, JWT_SECRET, { expiresIn: '30d' })
@@ -102,13 +92,11 @@ app.delete('/api/surprises/:id', auth, wrap(async (req, res) => {
   res.json({ ok: true })
 }))
 
-// Payment proof submission creates a pending request; admins publish approved links.
-app.post('/api/surprises/:id/pay', auth, upload.single('screenshot'), wrap(async (req, res) => {
+// A submitted application waits for separate payment verification and admin approval.
+app.post('/api/surprises/:id/submit', auth, wrap(async (req, res) => {
   const s = await Surprise.findOne({ _id: req.params.id, user: req.user._id, status: 'draft' })
   if (!s) return res.status(400).json({ error: 'Already submitted or not found' })
-  const utr = str(req.body.utr, 40).trim()
-  if (!utr && !req.file) return res.status(400).json({ error: 'UTR number or screenshot venum' })
-  await Payment.create({ surprise: s._id, user: req.user._id, utr, screenshot: req.file?.filename, amount: Number(PRICE) })
+  await Payment.create({ surprise: s._id, user: req.user._id, amount: Number(PRICE) })
   s.status = 'pending'
   await s.save()
   res.json({ status: s.status })

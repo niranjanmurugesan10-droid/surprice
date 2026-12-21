@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Routes, Route, Link, Navigate, useNavigate, useParams } from 'react-router-dom'
+import { Routes, Route, Link, Navigate, useNavigate, useParams, useLocation } from 'react-router-dom'
 import { api, apiUrl } from './api'
 import { DEFAULT_TALK, DEFAULT_UI } from './defaultText'
 
@@ -27,6 +27,7 @@ function useTemplate() {
 /* ---------- app shell ---------- */
 export default function App() {
   const [user, setUser] = useState(undefined)
+  const location = useLocation()
   useEffect(() => {
     if (!localStorage.getItem('token')) return setUser(null)
     api('/auth/me').then(r => setUser(r.user)).catch(() => { localStorage.removeItem('token'); setUser(null) })
@@ -41,21 +42,27 @@ export default function App() {
       <Route path="/preview" element={<Preview />} />
       <Route path="*" element={
         <>
-          <nav>
-            <b>💌 Surprise Maker</b>
-            <Link to="/create">Create</Link>
-            {user ? <>
-              <Link to="/my">My surprises</Link>
-              {user.role === 'admin' && <Link to="/admin">Admin</Link>}
-              <a href="#" onClick={e => { e.preventDefault(); logout() }}>Logout</a>
-            </> : <Link to="/login">Login</Link>}
+          <nav className="site-nav">
+            <div className="site-nav-inner">
+              <Link to="/" className="nav-brand"><span className="brand-mark">✦</span>Surprise Maker</Link>
+              <div className="nav-links">
+                <Link to="/">Home</Link>
+                <Link to="/create">Create</Link>
+                {user ? <>
+                  <Link to="/my">My surprises</Link>
+                  {user.role === 'admin' && <Link to="/admin">Admin</Link>}
+                  <a href="#" onClick={e => { e.preventDefault(); logout() }}>Logout</a>
+                </> : <Link to="/login" className="nav-login">Login</Link>}
+              </div>
+            </div>
           </nav>
-          <div className="wrap">
+          <div className={`wrap ${location.pathname === '/' ? 'wrap-home' : ''}`}>
             <Routes>
-              <Route path="/" element={<Navigate to="/create" />} />
+              <Route path="/" element={<Home user={user} />} />
               <Route path="/login" element={user ? <Navigate to="/create" /> : <Login onAuth={onAuth} />} />
               <Route path="/create" element={<Create user={user} />} />
-              <Route path="/pay/:id" element={guard(<Pay />)} />
+              <Route path="/submit/:id" element={guard(<SubmitApplication />)} />
+              <Route path="/pay/:id" element={guard(<SubmitApplication />)} />
               <Route path="/my" element={guard(<My />)} />
               <Route path="/admin" element={guard(user?.role === 'admin' ? <Admin /> : <p>Admins only.</p>)} />
             </Routes>
@@ -63,6 +70,119 @@ export default function App() {
         </>
       } />
     </Routes>
+  )
+}
+
+function Home({ user }) {
+  return (
+    <main className="landing">
+      <section className="landing-hero">
+        <div className="hero-copy">
+          <p className="eyebrow"><span className="eyebrow-dot" /> A LITTLE SURPRISE, A LOT OF HEART</p>
+          <h1>Make a moment<br />they'll <span>remember.</span></h1>
+          <p className="hero-description">
+            Turn your words, memories, and a special date into a private surprise page made for someone you love.
+          </p>
+          <div className="hero-actions">
+            <Link to="/create" className="btn hero-primary">{user ? 'Create a surprise' : 'Start creating'} <span aria-hidden="true">→</span></Link>
+            <a href="#how-it-works" className="hero-secondary">See how it works <span aria-hidden="true">↓</span></a>
+          </div>
+          <div className="hero-assurance">
+            <span><span aria-hidden="true">✦</span> Made personal</span>
+            <span><span aria-hidden="true">⌑</span> Protected by a secret PIN</span>
+          </div>
+        </div>
+
+        <div className="hero-art" aria-label="Preview of a personalized surprise page">
+          <div className="art-glow" />
+          <div className="art-orbit orbit-one" />
+          <div className="art-orbit orbit-two" />
+          <article className="surprise-preview">
+            <div className="preview-top">
+              <span className="preview-mark">s.</span>
+              <span className="preview-label">MADE JUST FOR YOU</span>
+              <span className="preview-heart" aria-hidden="true">♥</span>
+            </div>
+            <div className="preview-illustration" aria-hidden="true">
+              <span className="illustration-sun">✦</span>
+              <span className="illustration-heart">♥</span>
+              <span className="illustration-star star-left">✧</span>
+              <span className="illustration-star star-right">✦</span>
+            </div>
+            <p className="preview-kicker">A LITTLE NOTE FOR</p>
+            <h2>Someone<br /><em>special.</em></h2>
+            <p className="preview-message">Some feelings deserve a little page of their own.</p>
+            <div className="preview-bottom">
+              <span><span aria-hidden="true">✦</span> Written with love</span>
+              <span><span aria-hidden="true">⌑</span> PIN protected</span>
+            </div>
+          </article>
+          <div className="floating-note"><span className="note-icon">↗</span><span>One link. A forever memory.</span></div>
+        </div>
+      </section>
+
+      <section className="landing-intro">
+        <p className="eyebrow">MORE THAN A MESSAGE</p>
+        <h2>Your words, wrapped<br />in a moment they'll love.</h2>
+        <p>A thoughtful way to celebrate birthdays, anniversaries, and all the little moments in between.</p>
+      </section>
+
+      <section className="feature-grid" aria-label="Surprise Maker features">
+        <article className="feature-card">
+          <span className="feature-icon icon-letter" aria-hidden="true">Aa</span>
+          <h3>Make it personal</h3>
+          <p>Add their nickname, your letter, and a date that means something to both of you.</p>
+        </article>
+        <article className="feature-card">
+          <span className="feature-icon icon-lock" aria-hidden="true">⌑</span>
+          <h3>Keep it just for them</h3>
+          <p>Your surprise is protected by a PIN, so the reveal belongs to the right person.</p>
+        </article>
+        <article className="feature-card">
+          <span className="feature-icon icon-link" aria-hidden="true">↗</span>
+          <h3>Share the big moment</h3>
+          <p>After payment verification, the admin sends your finished surprise link through WhatsApp.</p>
+        </article>
+      </section>
+
+      <section className="how-section" id="how-it-works">
+        <div className="how-heading">
+          <p className="eyebrow">THREE SIMPLE STEPS</p>
+          <h2>Thoughtful doesn't have to be complicated.</h2>
+        </div>
+        <div className="steps-grid">
+          <article className="step-card">
+            <span className="step-number">01</span>
+            <h3>Build your surprise</h3>
+            <p>Choose the details and write a note in your own words.</p>
+          </article>
+          <article className="step-card">
+            <span className="step-number">02</span>
+            <h3>Preview and submit</h3>
+            <p>Preview your page, then submit your application. No payment details or uploads are needed.</p>
+          </article>
+          <article className="step-card">
+            <span className="step-number">03</span>
+            <h3>Get it on WhatsApp</h3>
+            <p>Once payment is verified, the admin sends your link through WhatsApp.</p>
+          </article>
+        </div>
+      </section>
+
+      <section className="landing-cta">
+        <div>
+          <p className="eyebrow">THE BEST GIFTS FEEL PERSONAL</p>
+          <h2>Ready to make someone smile?</h2>
+          <p>Start with a few details. Finish with a moment they'll remember.</p>
+        </div>
+        <Link to="/create" className="btn cta-button">Create your surprise <span aria-hidden="true">→</span></Link>
+      </section>
+
+      <footer className="landing-footer">
+        <span>Surprise Maker</span>
+        <span>Made for the people who make life special.</span>
+      </footer>
+    </main>
   )
 }
 
@@ -133,7 +253,7 @@ function Create({ user }) {
     try {
       const r = await api('/surprises', { method: 'POST', body: { config: f } })
       localStorage.removeItem('draft'); localStorage.removeItem('resume')
-      nav(`/pay/${r.id}`)
+      nav(`/submit/${r.id}`)
     } catch (x) { setErr(x.message); localStorage.removeItem('resume') }
     setBusy(false)
   }
@@ -166,37 +286,34 @@ function Create({ user }) {
       <p className="err">{err}</p>
       <div className="row">
         <button className="alt" onClick={showPreview}>▶ Free trial preview</button>
-        <button onClick={getLink} disabled={busy}>Get link</button>
+        <button onClick={getLink} disabled={busy}>Continue to submit</button>
       </div>
     </div>
   )
 }
 
-/* ---------- payment ---------- */
-function Pay() {
+/* ---------- application submission ---------- */
+function SubmitApplication() {
   const { id } = useParams()
-  const [s, setS] = useState(null), [cfg, setCfg] = useState({ price: 0, upiId: '' })
-  const [utr, setUtr] = useState(''), [file, setFile] = useState(null)
+  const [s, setS] = useState(null)
   const [err, setErr] = useState(''), [busy, setBusy] = useState(false), [showNotice, setShowNotice] = useState(false)
   useEffect(() => {
     api(`/surprises/${id}`).then(setS).catch(e => setErr(e.message))
-    api('/config').then(setCfg)
   }, [id])
   if (!s) return <p className="err">{err || 'Loading…'}</p>
   if (s.status !== 'draft' && !showNotice) return (
-    <div className="card">
-      <h2>Request already submitted</h2>
-      <p>The admin will send your link via WhatsApp after payment verification.</p>
+    <div className="card request-card">
+      <span className="request-icon" aria-hidden="true">✓</span>
+      <h2>Application already submitted</h2>
+      <p>The admin will collect payment separately and send your link via WhatsApp after payment verification.</p>
       <Link to="/my">Go to My surprises</Link>
     </div>
   )
 
   const submit = async () => {
-    if (!utr.trim() && !file) return setErr('UTR number or screenshot venum')
     setBusy(true); setErr('')
-    const form = new FormData(); form.append('utr', utr.trim()); if (file) form.append('screenshot', file)
     try {
-      await api(`/surprises/${id}/pay`, { method: 'POST', form })
+      await api(`/surprises/${id}/submit`, { method: 'POST' })
       setS(current => ({ ...current, status: 'pending' }))
       setShowNotice(true)
     }
@@ -204,17 +321,17 @@ function Pay() {
     setBusy(false)
   }
   return (
-    <div className="card" style={{ textAlign: 'center' }}>
-      <h2>Pay ₹{cfg.price} to get your link</h2>
-      <img src="/qr.png" alt="UPI QR" width="240" /><p>UPI: <b>{cfg.upiId}</b></p>
-      <label>UTR / Transaction ID</label><input value={utr} onChange={e => setUtr(e.target.value)} />
-      <label>Payment screenshot</label><input type="file" accept="image/*" onChange={e => setFile(e.target.files[0])} />
+    <div className="card request-card">
+      <span className="request-icon" aria-hidden="true">✦</span>
+      <h2>Submit your surprise application</h2>
+      <p>Submit your application now. The admin will collect payment separately and send your link via WhatsApp after payment verification.</p>
       <p className="err">{err}</p>
-      <button onClick={submit} disabled={busy}>{busy ? 'Submitting…' : 'Submit'}</button>
+      <button onClick={submit} disabled={busy}>{busy ? 'Submitting…' : 'Submit application'}</button>
       {showNotice && (
-        <div className="modal"><div className="card">
+        <div className="modal"><div className="card request-modal">
+          <span className="request-icon" aria-hidden="true">✓</span>
           <h2>Request submitted</h2>
-          <p>The admin will send you the link via WhatsApp after payment verification.</p>
+          <p>The admin will collect payment separately and send your link via WhatsApp after payment verification.</p>
           <div className="row" style={{ justifyContent: 'center', marginTop: 12 }}>
             <button onClick={() => setShowNotice(false)}>Okay</button>
             <Link className="btn alt" to="/my">My surprises</Link>
@@ -242,10 +359,10 @@ function My() {
             <span style={{ marginLeft: 'auto' }}>{new Date(r.createdAt).toLocaleDateString()}</span>
           </div>
           {r.status === 'draft' && <div className="row" style={{ marginTop: 10 }}>
-            <Link className="btn" to={`/pay/${r._id}`}>Pay & get link</Link>
+            <Link className="btn" to={`/submit/${r._id}`}>Submit application</Link>
             <button className="alt" onClick={async () => { await api(`/surprises/${r._id}`, { method: 'DELETE' }); load() }}>Delete</button>
           </div>}
-          {r.status === 'pending' && <p>The admin is reviewing your payment. The admin will send your link via WhatsApp after verification.</p>}
+          {r.status === 'pending' && <p>Your application is under review. The admin will collect payment separately and send your link via WhatsApp after payment verification.</p>}
           {['approved', 'submitted'].includes(r.status) && <p>Your payment is verified. The admin will send your link via WhatsApp.</p>}
           {r.status === 'revoked' && <p className="err">Intha link disable pannitaanga (payment verify aagala).</p>}
         </div>
@@ -268,7 +385,8 @@ function Admin() {
   if (!rows) return <p>Loading…</p>
   return (
     <>
-      <h2>Payments ({rows.length})</h2>
+      <h2>Requests ({rows.length})</h2>
+      <p>Collect payment separately and approve requests only after verifying payment.</p>
       {rows.map(p => {
         const s = p.surprise
         const active = s && ['approved', 'submitted'].includes(s.status)
@@ -277,7 +395,7 @@ function Admin() {
           <div className="card" key={p._id}>
             <div className="row">
               <b>{s?.config?.nick}</b><span className={`pill ${s?.status}`}>{s?.status}</span>
-              <span>₹{p.amount}</span><span>UTR: {p.utr || '—'}</span>
+              <span>Fee: ₹{p.amount}</span>{p.utr && <span>UTR: {p.utr}</span>}
               <span>WhatsApp: {p.user?.whatsapp || 'Not provided'}</span>
               <span>Email: {p.user?.email || '—'}</span>
               <span style={{ marginLeft: 'auto' }}>{new Date(p.createdAt).toLocaleString()}</span>
