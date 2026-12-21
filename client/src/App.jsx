@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Routes, Route, Link, Navigate, useNavigate, useParams } from 'react-router-dom'
-import { api } from './api'
+import { api, apiUrl } from './api'
 import { DEFAULT_TALK, DEFAULT_UI } from './defaultText'
 
 /* ---------- helpers ---------- */
@@ -269,7 +269,7 @@ function Admin() {
   useEffect(() => { load() }, [])
   const setStatus = async (id, status) => { await api(`/admin/surprises/${id}/status`, { method: 'PATCH', body: { status } }); load() }
   const proof = async id => {
-    const r = await fetch(`/api/admin/payments/${id}/proof`, { headers: { Authorization: 'Bearer ' + localStorage.getItem('token') } })
+    const r = await fetch(apiUrl(`/api/admin/payments/${id}/proof`), { headers: { Authorization: 'Bearer ' + localStorage.getItem('token') } })
     if (!r.ok) return alert('Proof illa')
     window.open(URL.createObjectURL(await r.blob()), '_blank')
   }

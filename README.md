@@ -8,6 +8,8 @@
 5. Production: `npm run build` then `npm start` -> everything served from http://localhost:5000
    (deploy this one Node app on Render / Railway / VPS; set the same env vars there)
 
+The production frontend uses `client/.env.production` to send API requests to the deployed server. Update `VITE_API_BASE_URL` there when the backend URL changes. This URL is public configuration, not a secret.
+
 ## Admin
 Sign up in the app with the email you put in ADMIN_EMAIL -> that account is the admin (/admin page).
 
