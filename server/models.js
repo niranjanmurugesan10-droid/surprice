@@ -14,11 +14,3 @@ export const Surprise = model('Surprise', new Schema({
   config: { type: Schema.Types.Mixed, required: true },
   status: { type: String, enum: ['draft', 'pending', 'approved', 'submitted', 'revoked'], default: 'draft' }
 }, { timestamps: true }))
-
-export const Payment = model('Payment', new Schema({
-  surprise: { type: Schema.Types.ObjectId, ref: 'Surprise', required: true },
-  user: { type: Schema.Types.ObjectId, ref: 'User', required: true },
-  utr: String,
-  screenshot: String,
-  amount: Number
-}, { timestamps: true }))

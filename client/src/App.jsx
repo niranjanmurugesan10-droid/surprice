@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Routes, Route, Link, Navigate, useNavigate, useParams, useLocation } from 'react-router-dom'
-import { api, apiUrl } from './api'
+import { api } from './api'
 import { DEFAULT_TALK, DEFAULT_UI } from './defaultText'
 
 /* ---------- helpers ---------- */
@@ -27,11 +27,13 @@ function useTemplate() {
 /* ---------- app shell ---------- */
 export default function App() {
   const [user, setUser] = useState(undefined)
+  const [menuOpen, setMenuOpen] = useState(false)
   const location = useLocation()
   useEffect(() => {
     if (!localStorage.getItem('token')) return setUser(null)
     api('/auth/me').then(r => setUser(r.user)).catch(() => { localStorage.removeItem('token'); setUser(null) })
   }, [])
+  useEffect(() => { setMenuOpen(false) }, [location.pathname])
   const onAuth = r => { localStorage.setItem('token', r.token); setUser(r.user) }
   const logout = () => { localStorage.removeItem('token'); setUser(null) }
   if (user === undefined) return <div className="wrap">Loading…</div>
@@ -44,15 +46,18 @@ export default function App() {
         <>
           <nav className="site-nav">
             <div className="site-nav-inner">
-              <Link to="/" className="nav-brand"><span className="brand-mark">✦</span>Surprise Maker</Link>
-              <div className="nav-links">
-                <Link to="/">Home</Link>
-                <Link to="/create">Create</Link>
+              <Link to="/" className="nav-brand" onClick={() => setMenuOpen(false)}><span className="brand-mark">✦</span>Surprise Maker</Link>
+              <button className="menu-toggle" type="button" aria-label={menuOpen ? 'Close menu' : 'Open menu'} aria-expanded={menuOpen} aria-controls="primary-navigation" onClick={() => setMenuOpen(open => !open)}>
+                <span /><span /><span />
+              </button>
+              <div className={`nav-links ${menuOpen ? 'open' : ''}`} id="primary-navigation">
+                <Link to="/" onClick={() => setMenuOpen(false)}>Home</Link>
+                <Link to="/create" onClick={() => setMenuOpen(false)}>Create</Link>
                 {user ? <>
-                  <Link to="/my">My surprises</Link>
-                  {user.role === 'admin' && <Link to="/admin">Admin</Link>}
-                  <a href="#" onClick={e => { e.preventDefault(); logout() }}>Logout</a>
-                </> : <Link to="/login" className="nav-login">Login</Link>}
+                  <Link to="/my" onClick={() => setMenuOpen(false)}>My surprises</Link>
+                  {user.role === 'admin' && <Link to="/admin" onClick={() => setMenuOpen(false)}>Admin</Link>}
+                  <a href="#" onClick={e => { e.preventDefault(); logout(); setMenuOpen(false) }}>Logout</a>
+                </> : <Link to="/login" className="nav-login" onClick={() => setMenuOpen(false)}>Login</Link>}
               </div>
             </div>
           </nav>
@@ -62,7 +67,6 @@ export default function App() {
               <Route path="/login" element={user ? <Navigate to="/create" /> : <Login onAuth={onAuth} />} />
               <Route path="/create" element={<Create user={user} />} />
               <Route path="/submit/:id" element={guard(<SubmitApplication />)} />
-              <Route path="/pay/:id" element={guard(<SubmitApplication />)} />
               <Route path="/my" element={guard(<My />)} />
               <Route path="/admin" element={guard(user?.role === 'admin' ? <Admin /> : <p>Admins only.</p>)} />
             </Routes>
@@ -141,7 +145,7 @@ function Home({ user }) {
         <article className="feature-card">
           <span className="feature-icon icon-link" aria-hidden="true">↗</span>
           <h3>Share the big moment</h3>
-          <p>After payment verification, the admin sends your finished surprise link through WhatsApp.</p>
+          <p>After reviewing your application, the admin sends your finished surprise link through WhatsApp.</p>
         </article>
       </section>
 
@@ -159,12 +163,12 @@ function Home({ user }) {
           <article className="step-card">
             <span className="step-number">02</span>
             <h3>Preview and submit</h3>
-            <p>Preview your page, then submit your application. No payment details or uploads are needed.</p>
+            <p>Preview your page, then submit your application for the admin to review.</p>
           </article>
           <article className="step-card">
             <span className="step-number">03</span>
             <h3>Get it on WhatsApp</h3>
-            <p>Once payment is verified, the admin sends your link through WhatsApp.</p>
+            <p>The admin reviews your application and sends your link through WhatsApp.</p>
           </article>
         </div>
       </section>
@@ -305,7 +309,7 @@ function SubmitApplication() {
     <div className="card request-card">
       <span className="request-icon" aria-hidden="true">✓</span>
       <h2>Application already submitted</h2>
-      <p>The admin will collect payment separately and send your link via WhatsApp after payment verification.</p>
+      <p>The admin will contact you on WhatsApp to manage your request and send your link.</p>
       <Link to="/my">Go to My surprises</Link>
     </div>
   )
@@ -324,14 +328,14 @@ function SubmitApplication() {
     <div className="card request-card">
       <span className="request-icon" aria-hidden="true">✦</span>
       <h2>Submit your surprise application</h2>
-      <p>Submit your application now. The admin will collect payment separately and send your link via WhatsApp after payment verification.</p>
+      <p>Submit your application now. The admin will contact you on WhatsApp to manage your request and send your link.</p>
       <p className="err">{err}</p>
       <button onClick={submit} disabled={busy}>{busy ? 'Submitting…' : 'Submit application'}</button>
       {showNotice && (
         <div className="modal"><div className="card request-modal">
           <span className="request-icon" aria-hidden="true">✓</span>
           <h2>Request submitted</h2>
-          <p>The admin will collect payment separately and send your link via WhatsApp after payment verification.</p>
+          <p>The admin will contact you on WhatsApp to manage your request and send your link.</p>
           <div className="row" style={{ justifyContent: 'center', marginTop: 12 }}>
             <button onClick={() => setShowNotice(false)}>Okay</button>
             <Link className="btn alt" to="/my">My surprises</Link>
@@ -362,9 +366,9 @@ function My() {
             <Link className="btn" to={`/submit/${r._id}`}>Submit application</Link>
             <button className="alt" onClick={async () => { await api(`/surprises/${r._id}`, { method: 'DELETE' }); load() }}>Delete</button>
           </div>}
-          {r.status === 'pending' && <p>Your application is under review. The admin will collect payment separately and send your link via WhatsApp after payment verification.</p>}
-          {['approved', 'submitted'].includes(r.status) && <p>Your payment is verified. The admin will send your link via WhatsApp.</p>}
-          {r.status === 'revoked' && <p className="err">Intha link disable pannitaanga (payment verify aagala).</p>}
+          {r.status === 'pending' && <p>Your application is under review. The admin will contact you on WhatsApp.</p>}
+          {['approved', 'submitted'].includes(r.status) && <p>Your application is approved. The admin will send your link via WhatsApp.</p>}
+          {r.status === 'revoked' && <p className="err">This application was not approved.</p>}
         </div>
       ))}
     </>
@@ -378,7 +382,7 @@ function Admin() {
   const [error, setError] = useState(''), [busyId, setBusyId] = useState('')
   const load = async () => {
     setError('')
-    try { setRows(await api('/admin/payments')) }
+    try { setRows(await api('/admin/requests')) }
     catch (e) { setError(e.message) }
   }
   useEffect(() => { load() }, [])
@@ -392,22 +396,15 @@ function Admin() {
     try { await navigator.clipboard.writeText(link); setCopied(id) }
     catch (e) { setError('Could not copy the link. Copy it from the address bar instead.') }
   }
-  const proof = async id => {
-    try {
-      const r = await fetch(apiUrl(`/api/admin/payments/${id}/proof`), { headers: { Authorization: 'Bearer ' + localStorage.getItem('token') } })
-      if (!r.ok) throw new Error('Could not load payment proof.')
-      window.open(URL.createObjectURL(await r.blob()), '_blank')
-    } catch (e) { setError(e.message) }
-  }
   if (!rows) return <div className="wrap"><p>{error || 'Loading requests…'}</p>{error && <button className="alt" onClick={load}>Try again</button>}</div>
-  const count = status => rows.filter(p => status === 'approved'
-    ? ['approved', 'submitted'].includes(p.surprise?.status)
-    : p.surprise?.status === status).length
+  const count = status => rows.filter(r => status === 'approved'
+    ? ['approved', 'submitted'].includes(r.status)
+    : r.status === status).length
   const search = query.trim().toLowerCase()
-  const visibleRows = rows.filter(p => {
-    const status = ['approved', 'submitted'].includes(p.surprise?.status) ? 'approved' : p.surprise?.status
+  const visibleRows = rows.filter(r => {
+    const status = ['approved', 'submitted'].includes(r.status) ? 'approved' : r.status
     const matchesStatus = filter === 'all' || filter === status
-    const matchesSearch = !search || `${p.surprise?.config?.nick || ''} ${p.user?.email || ''} ${p.user?.whatsapp || ''}`.toLowerCase().includes(search)
+    const matchesSearch = !search || `${r.config?.nick || ''} ${r.user?.email || ''} ${r.user?.whatsapp || ''}`.toLowerCase().includes(search)
     return matchesStatus && matchesSearch
   })
   return (
@@ -416,14 +413,14 @@ function Admin() {
         <div>
           <p className="eyebrow">ADMIN WORKSPACE</p>
           <h1>Applications</h1>
-          <p>Review requests, verify payments collected separately, and share approved links.</p>
+          <p>Review applications, contact users on WhatsApp, and share approved links.</p>
         </div>
         <button className="alt admin-refresh" onClick={load}>↻ Refresh</button>
       </header>
 
       <section className="admin-stats" aria-label="Request summary">
         <article className="admin-stat"><span>Total requests</span><strong>{rows.length}</strong><small>All applications</small></article>
-        <article className="admin-stat stat-pending"><span>Pending review</span><strong>{count('pending')}</strong><small>Payment verification needed</small></article>
+        <article className="admin-stat stat-pending"><span>Pending review</span><strong>{count('pending')}</strong><small>Waiting for review</small></article>
         <article className="admin-stat stat-approved"><span>Approved</span><strong>{count('approved')}</strong><small>Links ready to share</small></article>
         <article className="admin-stat stat-revoked"><span>Revoked</span><strong>{count('revoked')}</strong><small>Disabled requests</small></article>
       </section>
@@ -434,7 +431,7 @@ function Admin() {
         <div className="admin-list-heading">
           <div>
             <h2>Request inbox</h2>
-            <p>Approve only after collecting and verifying payment.</p>
+            <p>Use WhatsApp to follow up with applicants.</p>
           </div>
           <label className="admin-search">
             <span className="visually-hidden">Search requests</span>
@@ -456,37 +453,42 @@ function Admin() {
         </div>
 
         <div className="admin-requests">
-          {visibleRows.map(p => {
-        const s = p.surprise
-        const active = s && ['approved', 'submitted'].includes(s.status)
-        const publicLink = s?.slug ? linkFor(s.slug) : ''
-        const status = s?.status === 'submitted' ? 'approved' : s?.status || 'unknown'
-        const nickname = s?.config?.nick || 'Application'
+          {visibleRows.map(s => {
+        const active = ['approved', 'submitted'].includes(s.status)
+        const publicLink = s.slug ? linkFor(s.slug) : ''
+        const status = s.status === 'submitted' ? 'approved' : s.status || 'unknown'
+        const nickname = s.config?.nick || 'Application'
         const initials = nickname.slice(0, 2).toUpperCase()
+        const whatsappNumber = String(s.user?.whatsapp || '').replace(/\D/g, '')
+        const whatsappText = publicLink
+          ? `Hi ${nickname}, your Surprise Maker link is ready: ${publicLink}`
+          : `Hi ${nickname}, we received your Surprise Maker application.`
+        const whatsappUrl = whatsappNumber ? `https://wa.me/${whatsappNumber}?text=${encodeURIComponent(whatsappText)}` : ''
         return (
-          <article className="admin-request" key={p._id}>
+          <article className="admin-request" key={s._id}>
             <div className="admin-request-top">
               <span className="request-avatar">{initials}</span>
               <div className="admin-request-person">
                 <h3>{nickname}</h3>
-                <span>{p.user?.email || 'Email unavailable'}</span>
+                <span>{s.user?.email || 'Email unavailable'}</span>
               </div>
               <span className={`admin-status ${status}`}>{status === 'pending' ? 'Pending review' : status}</span>
-              <span className="admin-fee">Fee <b>₹{p.amount}</b></span>
             </div>
             <div className="admin-request-details">
-              <div><span>WhatsApp</span><strong>{p.user?.whatsapp || 'Not provided'}</strong></div>
-              <div><span>Submitted</span><strong>{new Date(p.createdAt).toLocaleString()}</strong></div>
-              {p.utr && <div><span>UTR</span><strong>{p.utr}</strong></div>}
+              <div><span>WhatsApp</span><strong>{s.user?.whatsapp || 'Not provided'}</strong></div>
+              <div><span>Submitted</span><strong>{new Date(s.createdAt).toLocaleString()}</strong></div>
             </div>
             <div className="admin-request-actions">
-              {p.screenshot && <button className="alt" onClick={() => proof(p._id)}>View old proof</button>}
-              {s?.status === 'pending' && <button disabled={busyId === s._id} onClick={() => setStatus(s._id, 'approved')}>{busyId === s._id ? 'Approving…' : 'Verify & approve'}</button>}
+              {s.status === 'pending' && <>
+                <button disabled={busyId === s._id} onClick={() => setStatus(s._id, 'approved')}>{busyId === s._id ? 'Approving…' : 'Approve & generate link'}</button>
+                <button className="alt" disabled={busyId === s._id} onClick={() => setStatus(s._id, 'revoked')}>Reject</button>
+              </>}
               {active && <button className="alt" disabled={busyId === s._id} onClick={() => setStatus(s._id, 'revoked')}>Revoke link</button>}
-              {s?.status === 'revoked' && <button className="alt" disabled={busyId === s._id} onClick={() => setStatus(s._id, 'approved')}>Restore</button>}
+              {s.status === 'revoked' && <button className="alt" disabled={busyId === s._id} onClick={() => setStatus(s._id, 'approved')}>Restore</button>}
+              {whatsappUrl && <a className="btn alt" href={whatsappUrl} target="_blank" rel="noreferrer">Open WhatsApp</a>}
               {active && publicLink && <>
-                <button className="alt" onClick={() => copyLink(p._id, publicLink)}>
-                  {copied === p._id ? 'Copied ✓' : 'Copy link to send on WhatsApp'}
+                <button className="alt" onClick={() => copyLink(s._id, publicLink)}>
+                  {copied === s._id ? 'Copied ✓' : 'Copy link to send on WhatsApp'}
                 </button>
                 <a className="btn alt" href={`/s/${s.slug}`} target="_blank" rel="noreferrer">Open link</a>
               </>}

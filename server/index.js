@@ -8,16 +8,15 @@ import crypto from 'crypto'
 import path from 'path'
 import fs from 'fs'
 import { fileURLToPath } from 'url'
-import { User, Surprise, Payment } from './models.js'
+import { User, Surprise } from './models.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
-const { MONGO_URI, JWT_SECRET, ADMIN_EMAIL = '', PRICE = 99, UPI_ID = '', PORT = 5000 } = process.env
+const { MONGO_URI, JWT_SECRET, ADMIN_EMAIL = '', PORT = 5000 } = process.env
 if (!MONGO_URI || !JWT_SECRET) { console.error('Set MONGO_URI and JWT_SECRET in server/.env'); process.exit(1) }
 
 const app = express()
 app.use(cors()); app.use(express.json({ limit: '300kb' }))
 
-const uploadDir = path.join(__dirname, 'uploads'); fs.mkdirSync(uploadDir, { recursive: true })
 /* ---------- auth ---------- */
 const roleFor = email => (email === ADMIN_EMAIL.trim().toLowerCase() ? 'admin' : 'user')
 const sign = u => jwt.sign({ id: u._id }, JWT_SECRET, { expiresIn: '30d' })
@@ -33,8 +32,6 @@ async function auth(req, res, next) {
   } catch { res.status(401).json({ error: 'Login pannunga' }) }
 }
 const admin = (req, res, next) => (req.user.role === 'admin' ? next() : res.status(403).json({ error: 'Admins only' }))
-
-app.get('/api/config', (_, res) => res.json({ price: Number(PRICE), upiId: UPI_ID }))
 
 app.post('/api/auth/register', wrap(async (req, res) => {
   const email = String(req.body.email || '').trim().toLowerCase(), pw = String(req.body.password || '')
@@ -92,11 +89,10 @@ app.delete('/api/surprises/:id', auth, wrap(async (req, res) => {
   res.json({ ok: true })
 }))
 
-// A submitted application waits for separate payment verification and admin approval.
+// Submitted applications are tracked directly on the surprise record.
 app.post('/api/surprises/:id/submit', auth, wrap(async (req, res) => {
   const s = await Surprise.findOne({ _id: req.params.id, user: req.user._id, status: 'draft' })
   if (!s) return res.status(400).json({ error: 'Already submitted or not found' })
-  await Payment.create({ surprise: s._id, user: req.user._id, amount: Number(PRICE) })
   s.status = 'pending'
   await s.save()
   res.json({ status: s.status })
@@ -109,17 +105,17 @@ app.get('/api/public/:slug', wrap(async (req, res) => {
 }))
 
 /* ---------- admin ---------- */
-app.get('/api/admin/payments', auth, admin, wrap(async (_, res) =>
-  res.json(await Payment.find().sort('-createdAt')
-    .populate('user', 'email whatsapp')
-    .populate('surprise', 'slug status config.nick'))))
+app.get('/api/admin/requests', auth, admin, wrap(async (_, res) =>
+  res.json(await Surprise.find({ status: { $in: ['pending', 'approved', 'submitted', 'revoked'] } })
+    .sort('-createdAt')
+    .populate('user', 'email whatsapp'))))
 
 app.patch('/api/admin/surprises/:id/status', auth, admin, wrap(async (req, res) => {
   if (!['approved', 'revoked'].includes(req.body.status)) return res.status(400).json({ error: 'bad status' })
   const s = await Surprise.findById(req.params.id)
   if (!s) return res.status(404).json({ error: 'Not found' })
   if (req.body.status === 'approved') {
-    if (s.status === 'draft') return res.status(400).json({ error: 'A payment request is required before approval' })
+    if (s.status === 'draft') return res.status(400).json({ error: 'Submit the application before approval' })
     if (!s.slug) {
       for (let i = 0; i < 5; i++) {
         try { s.slug = crypto.randomBytes(4).toString('hex'); await s.save(); break }
@@ -130,12 +126,6 @@ app.patch('/api/admin/surprises/:id/status', auth, admin, wrap(async (req, res) 
   s.status = req.body.status
   await s.save()
   res.json({ ok: true, status: s.status })
-}))
-
-app.get('/api/admin/payments/:id/proof', auth, admin, wrap(async (req, res) => {
-  const p = await Payment.findById(req.params.id)
-  if (!p?.screenshot) return res.status(404).json({ error: 'No proof' })
-  res.sendFile(path.join(uploadDir, path.basename(p.screenshot)))
 }))
 
 /* ---------- serve React build in production ---------- */
