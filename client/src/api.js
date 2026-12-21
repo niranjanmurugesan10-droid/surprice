@@ -1,0 +1,11 @@
+export async function api(path, { method = 'GET', body, form } = {}) {
+  const h = {}, t = localStorage.getItem('token')
+  if (t) h.Authorization = 'Bearer ' + t
+  let b
+  if (form) b = form
+  else if (body) { h['Content-Type'] = 'application/json'; b = JSON.stringify(body) }
+  const r = await fetch('/api' + path, { method, headers: h, body: b })
+  const j = await r.json().catch(() => ({}))
+  if (!r.ok) throw new Error(j.error || 'Something went wrong')
+  return j
+}
