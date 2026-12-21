@@ -374,48 +374,130 @@ function My() {
 /* ---------- admin ---------- */
 function Admin() {
   const [rows, setRows] = useState(null), [copied, setCopied] = useState('')
-  const load = () => api('/admin/payments').then(setRows)
-  useEffect(() => { load() }, [])
-  const setStatus = async (id, status) => { await api(`/admin/surprises/${id}/status`, { method: 'PATCH', body: { status } }); load() }
-  const proof = async id => {
-    const r = await fetch(apiUrl(`/api/admin/payments/${id}/proof`), { headers: { Authorization: 'Bearer ' + localStorage.getItem('token') } })
-    if (!r.ok) return alert('Proof illa')
-    window.open(URL.createObjectURL(await r.blob()), '_blank')
+  const [filter, setFilter] = useState('all'), [query, setQuery] = useState('')
+  const [error, setError] = useState(''), [busyId, setBusyId] = useState('')
+  const load = async () => {
+    setError('')
+    try { setRows(await api('/admin/payments')) }
+    catch (e) { setError(e.message) }
   }
-  if (!rows) return <p>Loading…</p>
+  useEffect(() => { load() }, [])
+  const setStatus = async (id, status) => {
+    setBusyId(id); setError('')
+    try { await api(`/admin/surprises/${id}/status`, { method: 'PATCH', body: { status } }); await load() }
+    catch (e) { setError(e.message) }
+    setBusyId('')
+  }
+  const copyLink = async (id, link) => {
+    try { await navigator.clipboard.writeText(link); setCopied(id) }
+    catch (e) { setError('Could not copy the link. Copy it from the address bar instead.') }
+  }
+  const proof = async id => {
+    try {
+      const r = await fetch(apiUrl(`/api/admin/payments/${id}/proof`), { headers: { Authorization: 'Bearer ' + localStorage.getItem('token') } })
+      if (!r.ok) throw new Error('Could not load payment proof.')
+      window.open(URL.createObjectURL(await r.blob()), '_blank')
+    } catch (e) { setError(e.message) }
+  }
+  if (!rows) return <div className="wrap"><p>{error || 'Loading requests…'}</p>{error && <button className="alt" onClick={load}>Try again</button>}</div>
+  const count = status => rows.filter(p => status === 'approved'
+    ? ['approved', 'submitted'].includes(p.surprise?.status)
+    : p.surprise?.status === status).length
+  const search = query.trim().toLowerCase()
+  const visibleRows = rows.filter(p => {
+    const status = ['approved', 'submitted'].includes(p.surprise?.status) ? 'approved' : p.surprise?.status
+    const matchesStatus = filter === 'all' || filter === status
+    const matchesSearch = !search || `${p.surprise?.config?.nick || ''} ${p.user?.email || ''} ${p.user?.whatsapp || ''}`.toLowerCase().includes(search)
+    return matchesStatus && matchesSearch
+  })
   return (
-    <>
-      <h2>Requests ({rows.length})</h2>
-      <p>Collect payment separately and approve requests only after verifying payment.</p>
-      {rows.map(p => {
+    <main className="admin-page">
+      <header className="admin-heading">
+        <div>
+          <p className="eyebrow">ADMIN WORKSPACE</p>
+          <h1>Applications</h1>
+          <p>Review requests, verify payments collected separately, and share approved links.</p>
+        </div>
+        <button className="alt admin-refresh" onClick={load}>↻ Refresh</button>
+      </header>
+
+      <section className="admin-stats" aria-label="Request summary">
+        <article className="admin-stat"><span>Total requests</span><strong>{rows.length}</strong><small>All applications</small></article>
+        <article className="admin-stat stat-pending"><span>Pending review</span><strong>{count('pending')}</strong><small>Payment verification needed</small></article>
+        <article className="admin-stat stat-approved"><span>Approved</span><strong>{count('approved')}</strong><small>Links ready to share</small></article>
+        <article className="admin-stat stat-revoked"><span>Revoked</span><strong>{count('revoked')}</strong><small>Disabled requests</small></article>
+      </section>
+
+      {error && <p className="err admin-error" role="alert">{error}</p>}
+
+      <section className="admin-list-section">
+        <div className="admin-list-heading">
+          <div>
+            <h2>Request inbox</h2>
+            <p>Approve only after collecting and verifying payment.</p>
+          </div>
+          <label className="admin-search">
+            <span className="visually-hidden">Search requests</span>
+            <input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search name, email or WhatsApp" />
+          </label>
+        </div>
+
+        <div className="admin-filters" role="group" aria-label="Filter requests">
+          {[
+            ['all', 'All', rows.length],
+            ['pending', 'Pending', count('pending')],
+            ['approved', 'Approved', count('approved')],
+            ['revoked', 'Revoked', count('revoked')]
+          ].map(([value, label, total]) => (
+            <button key={value} className={`admin-filter ${filter === value ? 'selected' : ''}`} aria-pressed={filter === value} onClick={() => setFilter(value)}>
+              {label}<span>{total}</span>
+            </button>
+          ))}
+        </div>
+
+        <div className="admin-requests">
+          {visibleRows.map(p => {
         const s = p.surprise
         const active = s && ['approved', 'submitted'].includes(s.status)
         const publicLink = s?.slug ? linkFor(s.slug) : ''
+        const status = s?.status === 'submitted' ? 'approved' : s?.status || 'unknown'
+        const nickname = s?.config?.nick || 'Application'
+        const initials = nickname.slice(0, 2).toUpperCase()
         return (
-          <div className="card" key={p._id}>
-            <div className="row">
-              <b>{s?.config?.nick}</b><span className={`pill ${s?.status}`}>{s?.status}</span>
-              <span>Fee: ₹{p.amount}</span>{p.utr && <span>UTR: {p.utr}</span>}
-              <span>WhatsApp: {p.user?.whatsapp || 'Not provided'}</span>
-              <span>Email: {p.user?.email || '—'}</span>
-              <span style={{ marginLeft: 'auto' }}>{new Date(p.createdAt).toLocaleString()}</span>
+          <article className="admin-request" key={p._id}>
+            <div className="admin-request-top">
+              <span className="request-avatar">{initials}</span>
+              <div className="admin-request-person">
+                <h3>{nickname}</h3>
+                <span>{p.user?.email || 'Email unavailable'}</span>
+              </div>
+              <span className={`admin-status ${status}`}>{status === 'pending' ? 'Pending review' : status}</span>
+              <span className="admin-fee">Fee <b>₹{p.amount}</b></span>
             </div>
-            <div className="row" style={{ marginTop: 10 }}>
-              {p.screenshot && <button className="alt" onClick={() => proof(p._id)}>View proof</button>}
-              {s?.status === 'pending' && <button onClick={() => setStatus(s._id, 'approved')}>Approve & generate link</button>}
-              {active && <button onClick={() => setStatus(s._id, 'revoked')}>Revoke</button>}
-              {s?.status === 'revoked' && <button className="alt" onClick={() => setStatus(s._id, 'approved')}>Restore</button>}
+            <div className="admin-request-details">
+              <div><span>WhatsApp</span><strong>{p.user?.whatsapp || 'Not provided'}</strong></div>
+              <div><span>Submitted</span><strong>{new Date(p.createdAt).toLocaleString()}</strong></div>
+              {p.utr && <div><span>UTR</span><strong>{p.utr}</strong></div>}
+            </div>
+            <div className="admin-request-actions">
+              {p.screenshot && <button className="alt" onClick={() => proof(p._id)}>View old proof</button>}
+              {s?.status === 'pending' && <button disabled={busyId === s._id} onClick={() => setStatus(s._id, 'approved')}>{busyId === s._id ? 'Approving…' : 'Verify & approve'}</button>}
+              {active && <button className="alt" disabled={busyId === s._id} onClick={() => setStatus(s._id, 'revoked')}>Revoke link</button>}
+              {s?.status === 'revoked' && <button className="alt" disabled={busyId === s._id} onClick={() => setStatus(s._id, 'approved')}>Restore</button>}
               {active && publicLink && <>
-                <button className="alt" onClick={() => { navigator.clipboard.writeText(publicLink); setCopied(p._id) }}>
+                <button className="alt" onClick={() => copyLink(p._id, publicLink)}>
                   {copied === p._id ? 'Copied ✓' : 'Copy link to send on WhatsApp'}
                 </button>
                 <a className="btn alt" href={`/s/${s.slug}`} target="_blank" rel="noreferrer">Open link</a>
               </>}
             </div>
-          </div>
+          </article>
         )
-      })}
-    </>
+          })}
+          {!visibleRows.length && <div className="admin-empty"><h3>No matching requests</h3><p>Try changing the search or selected filter.</p></div>}
+        </div>
+      </section>
+    </main>
   )
 }
 
