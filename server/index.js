@@ -108,12 +108,6 @@ app.post('/api/surprises/:id/pay', auth, upload.single('screenshot'), wrap(async
   if (!s) return res.status(400).json({ error: 'Already submitted or not found' })
   const utr = str(req.body.utr, 40).trim()
   if (!utr && !req.file) return res.status(400).json({ error: 'UTR number or screenshot venum' })
-  if (!req.user.whatsapp) {
-    const whatsapp = String(req.body.whatsapp || '').replace(/[^\d+]/g, '')
-    if (!/^\+?\d{7,15}$/.test(whatsapp)) return res.status(400).json({ error: 'Enter a valid WhatsApp number with country code' })
-    req.user.whatsapp = whatsapp
-    await req.user.save()
-  }
   await Payment.create({ surprise: s._id, user: req.user._id, utr, screenshot: req.file?.filename, amount: Number(PRICE) })
   s.status = 'pending'
   await s.save()

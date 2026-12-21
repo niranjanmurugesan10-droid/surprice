@@ -55,7 +55,7 @@ export default function App() {
               <Route path="/" element={<Navigate to="/create" />} />
               <Route path="/login" element={user ? <Navigate to="/create" /> : <Login onAuth={onAuth} />} />
               <Route path="/create" element={<Create user={user} />} />
-              <Route path="/pay/:id" element={guard(<Pay user={user} />)} />
+              <Route path="/pay/:id" element={guard(<Pay />)} />
               <Route path="/my" element={guard(<My />)} />
               <Route path="/admin" element={guard(user?.role === 'admin' ? <Admin /> : <p>Admins only.</p>)} />
             </Routes>
@@ -173,10 +173,10 @@ function Create({ user }) {
 }
 
 /* ---------- payment ---------- */
-function Pay({ user }) {
+function Pay() {
   const { id } = useParams()
   const [s, setS] = useState(null), [cfg, setCfg] = useState({ price: 0, upiId: '' })
-  const [utr, setUtr] = useState(''), [file, setFile] = useState(null), [whatsapp, setWhatsapp] = useState(user.whatsapp || '')
+  const [utr, setUtr] = useState(''), [file, setFile] = useState(null)
   const [err, setErr] = useState(''), [busy, setBusy] = useState(false), [showNotice, setShowNotice] = useState(false)
   useEffect(() => {
     api(`/surprises/${id}`).then(setS).catch(e => setErr(e.message))
@@ -186,19 +186,15 @@ function Pay({ user }) {
   if (s.status !== 'draft' && !showNotice) return (
     <div className="card">
       <h2>Request already submitted</h2>
-      <p>The admin will send your link via WhatsApp after approval.</p>
+      <p>The admin will send your link via WhatsApp after payment verification.</p>
       <Link to="/my">Go to My surprises</Link>
     </div>
   )
 
   const submit = async () => {
     if (!utr.trim() && !file) return setErr('UTR number or screenshot venum')
-    if (!user.whatsapp && !/^\+?\d{7,15}$/.test(whatsapp.replace(/[^\d+]/g, ''))) {
-      return setErr('Enter a valid WhatsApp number with country code')
-    }
     setBusy(true); setErr('')
     const form = new FormData(); form.append('utr', utr.trim()); if (file) form.append('screenshot', file)
-    if (!user.whatsapp) form.append('whatsapp', whatsapp)
     try {
       await api(`/surprises/${id}/pay`, { method: 'POST', form })
       setS(current => ({ ...current, status: 'pending' }))
@@ -211,10 +207,6 @@ function Pay({ user }) {
     <div className="card" style={{ textAlign: 'center' }}>
       <h2>Pay ₹{cfg.price} to get your link</h2>
       <img src="/qr.png" alt="UPI QR" width="240" /><p>UPI: <b>{cfg.upiId}</b></p>
-      {!user.whatsapp && <>
-        <label>WhatsApp number (include country code)</label>
-        <input type="tel" placeholder="+91 98765 43210" value={whatsapp} onChange={e => setWhatsapp(e.target.value)} />
-      </>}
       <label>UTR / Transaction ID</label><input value={utr} onChange={e => setUtr(e.target.value)} />
       <label>Payment screenshot</label><input type="file" accept="image/*" onChange={e => setFile(e.target.files[0])} />
       <p className="err">{err}</p>
@@ -222,7 +214,7 @@ function Pay({ user }) {
       {showNotice && (
         <div className="modal"><div className="card">
           <h2>Request submitted</h2>
-          <p>The admin will send you the link via WhatsApp after approval.</p>
+          <p>The admin will send you the link via WhatsApp after payment verification.</p>
           <div className="row" style={{ justifyContent: 'center', marginTop: 12 }}>
             <button onClick={() => setShowNotice(false)}>Okay</button>
             <Link className="btn alt" to="/my">My surprises</Link>
@@ -253,8 +245,8 @@ function My() {
             <Link className="btn" to={`/pay/${r._id}`}>Pay & get link</Link>
             <button className="alt" onClick={async () => { await api(`/surprises/${r._id}`, { method: 'DELETE' }); load() }}>Delete</button>
           </div>}
-          {r.status === 'pending' && <p>The admin is reviewing your request. The admin will send your link via WhatsApp after approval.</p>}
-          {['approved', 'submitted'].includes(r.status) && <p>Your request is approved. The admin will send your link via WhatsApp.</p>}
+          {r.status === 'pending' && <p>The admin is reviewing your payment. The admin will send your link via WhatsApp after verification.</p>}
+          {['approved', 'submitted'].includes(r.status) && <p>Your payment is verified. The admin will send your link via WhatsApp.</p>}
           {r.status === 'revoked' && <p className="err">Intha link disable pannitaanga (payment verify aagala).</p>}
         </div>
       ))}

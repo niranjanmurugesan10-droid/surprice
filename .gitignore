@@ -3,3 +3,6 @@ dist
 server/.env
 server/uploads/*
 !server/uploads/.gitkeep
+
+.vercel
+.env*
