@@ -16,6 +16,7 @@ button.alt{background:#fff;color:#d6194a;border:2px solid #d6194a}button:disable
 .modal{position:fixed;inset:0;background:#0007;display:flex;align-items:center;justify-content:center;padding:16px;z-index:9}
 .modal .card{max-width:440px;width:100%;text-align:center}
 iframe.pv{width:100%;height:560px;border:0;border-radius:14px;background:#fff}
+.surprise-frame{position:fixed;inset:0;display:block;width:100vw;height:100vh;height:100dvh;border:0}
 
 input,textarea,select{font-size:16px}
 nav{flex-wrap:wrap}

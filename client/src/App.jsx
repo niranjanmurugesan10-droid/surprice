@@ -531,8 +531,7 @@ function Preview() {
   if (!draft || !tpl) return <div className="wrap">Loading…</div>
   return (
     <>
-      <iframe title="trial" sandbox="allow-scripts allow-downloads" srcDoc={buildDoc(tpl, draft)}
-        style={{ position: 'fixed', inset: 0, width: '100%', height: '100%', border: 0 }} />
+      <iframe className="surprise-frame" title="trial" sandbox="allow-scripts allow-downloads" srcDoc={buildDoc(tpl, draft)} />
       <button onClick={() => nav('/create')} style={{ position: 'fixed', top: 10, left: 10, zIndex: 99, padding: '8px 14px' }}>✕ Back</button>
       {ended && <div style={{ position: 'fixed', bottom: 14, left: 0, right: 0, textAlign: 'center', zIndex: 99 }}>
         <button onClick={() => nav('/create')}>Trial mudinjuchu ✓ Back to edit</button></div>}

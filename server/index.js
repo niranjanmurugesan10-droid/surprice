@@ -1,4 +1,4 @@
-import 'dotenv/config'
+import dotenv from 'dotenv'
 import express from 'express'
 import cors from 'cors'
 import mongoose from 'mongoose'
@@ -11,6 +11,7 @@ import { fileURLToPath } from 'url'
 import { User, Surprise } from './models.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
+dotenv.config({ path: path.join(__dirname, '.env') })
 const { MONGO_URI, JWT_SECRET, ADMIN_EMAIL = '', PORT = 5000 } = process.env
 if (!MONGO_URI || !JWT_SECRET) { console.error('Set MONGO_URI and JWT_SECRET in server/.env'); process.exit(1) }
 
