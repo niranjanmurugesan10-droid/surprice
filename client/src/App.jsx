@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Routes, Route, Link, Navigate, useNavigate, useParams, useLocation } from 'react-router-dom'
 import { api } from './api'
 import { DEFAULT_TALK, DEFAULT_UI } from './defaultText'
@@ -9,19 +9,37 @@ const linkFor = slug => `${location.origin}/s/${slug}`
 const BLANK = { nick: '', from: '', name: 'letter', pin: '', date: '', sky1: 'Happy Birthday', sky2: '', letter: '', talk: DEFAULT_TALK, ui: DEFAULT_UI }
 const withDefaults = d => ({ ...BLANK, ...d, talk: { ...DEFAULT_TALK, ...(d?.talk || {}) }, ui: { ...DEFAULT_UI, ...(d?.ui || {}) } })
 
-function buildDoc(tpl, raw) {
+function templateConfig(raw, securePin = false) {
   const f = withDefaults(raw)
   const [y, m, d] = (f.date || '2026-01-01').split('-').map(Number)
-  const cfg = { pin: f.pin, name: f.name || 'letter', nick: esc(f.nick), from: f.from || '', month: [y, m - 1, d],
+  const cfg = { name: f.name || 'letter', nick: esc(f.nick), from: f.from || '', month: [y, m - 1, d],
     talk: f.talk, ui: f.ui, sky: [esc(f.sky1), esc(f.sky2)], letter: f.letter || '' }
+  if (securePin) cfg.securePin = true
+  else cfg.pin = f.pin
+  return cfg
+}
+
+function buildDoc(tpl, raw, securePin = false) {
+  const cfg = templateConfig(raw, securePin)
   const json = JSON.stringify(cfg).replace(/</g, '\\u003c')
   return tpl.replace('<head>', () => `<head><script>window.__CFG=${json}</script>`)
 }
 
 function useTemplate() {
   const [tpl, setTpl] = useState('')
-  useEffect(() => { fetch('/surprise-template.html').then(r => r.text()).then(setTpl) }, [])
-  return tpl
+  const [error, setError] = useState('')
+  useEffect(() => {
+    let active = true
+    fetch('/surprise-template.html')
+      .then(r => {
+        if (!r.ok) throw new Error('Template request failed')
+        return r.text()
+      })
+      .then(text => { if (active) setTpl(text) })
+      .catch(() => { if (active) setError('Could not load the surprise page. Check your connection and try again.') })
+    return () => { active = false }
+  }, [])
+  return { tpl, error }
 }
 
 /* ---------- app shell ---------- */
@@ -44,6 +62,7 @@ export default function App() {
       <Route path="/preview" element={<Preview />} />
       <Route path="*" element={
         <>
+          <a className="skip-link" href="#main-content">Skip to content</a>
           <nav className="site-nav">
             <div className="site-nav-inner">
               <Link to="/" className="nav-brand" onClick={() => setMenuOpen(false)}><span className="brand-mark">✦</span>Surprise Maker</Link>
@@ -56,21 +75,21 @@ export default function App() {
                 {user ? <>
                   <Link to="/my" onClick={() => setMenuOpen(false)}>My surprises</Link>
                   {user.role === 'admin' && <Link to="/admin" onClick={() => setMenuOpen(false)}>Admin</Link>}
-                  <a href="#" onClick={e => { e.preventDefault(); logout(); setMenuOpen(false) }}>Logout</a>
+                  <button type="button" className="nav-logout" onClick={() => { logout(); setMenuOpen(false) }}>Logout</button>
                 </> : <Link to="/login" className="nav-login" onClick={() => setMenuOpen(false)}>Login</Link>}
               </div>
             </div>
           </nav>
-          <div className={`wrap ${location.pathname === '/' ? 'wrap-home' : ''}`}>
+          <main id="main-content" className={`wrap ${location.pathname === '/' ? 'wrap-home' : ''} ${location.pathname === '/admin' ? 'wrap-admin' : ''}`}>
             <Routes>
               <Route path="/" element={<Home user={user} />} />
-              <Route path="/login" element={user ? <Navigate to="/create" /> : <Login onAuth={onAuth} />} />
+              <Route path="/login" element={user ? <Navigate to={user.role === 'admin' ? '/admin' : '/create'} replace /> : <Login onAuth={onAuth} />} />
               <Route path="/create" element={<Create user={user} />} />
               <Route path="/submit/:id" element={guard(<SubmitApplication />)} />
               <Route path="/my" element={guard(<My />)} />
               <Route path="/admin" element={guard(user?.role === 'admin' ? <Admin /> : <p>Admins only.</p>)} />
             </Routes>
-          </div>
+          </main>
         </>
       } />
     </Routes>
@@ -79,7 +98,7 @@ export default function App() {
 
 function Home({ user }) {
   return (
-    <main className="landing">
+    <div className="landing">
       <section className="landing-hero">
         <div className="hero-copy">
           <p className="eyebrow"><span className="eyebrow-dot" /> A LITTLE SURPRISE, A LOT OF HEART</p>
@@ -186,7 +205,7 @@ function Home({ user }) {
         <span>Surprise Maker</span>
         <span>Made for the people who make life special.</span>
       </footer>
-    </main>
+    </div>
   )
 }
 
@@ -203,13 +222,15 @@ function Login({ onAuth }) {
   return (
     <form className="card" onSubmit={submit} style={{ maxWidth: 400, margin: '40px auto' }}>
       <h2>{mode === 'login' ? 'Login' : 'Sign up'}</h2>
-      <label>Email</label><input type="email" required value={email} onChange={e => setEmail(e.target.value)} />
+      <label htmlFor="auth-email">Email</label>
+      <input id="auth-email" name="email" type="email" autoComplete="email" spellCheck={false} required value={email} onChange={e => setEmail(e.target.value)} />
       {mode === 'register' && <>
-        <label>WhatsApp number (include country code)</label>
-        <input type="tel" required placeholder="+91 98765 43210" value={whatsapp} onChange={e => setWhatsapp(e.target.value)} />
+        <label htmlFor="auth-whatsapp">WhatsApp number (include country code)</label>
+        <input id="auth-whatsapp" name="whatsapp" type="tel" autoComplete="tel" required placeholder="+91 98765 43210" value={whatsapp} onChange={e => setWhatsapp(e.target.value)} />
       </>}
-      <label>Password</label><input type="password" required minLength={6} value={pw} onChange={e => setPw(e.target.value)} />
-      <p className="err">{msg}</p>
+      <label htmlFor="auth-password">Password</label>
+      <input id="auth-password" name="password" type="password" autoComplete={mode === 'login' ? 'current-password' : 'new-password'} required minLength={6} value={pw} onChange={e => setPw(e.target.value)} />
+      <p className="err" role="alert" aria-live="polite">{msg}</p>
       <div className="row">
         <button disabled={busy}>{mode === 'login' ? 'Login' : 'Create account'}</button>
         <button type="button" className="alt" onClick={() => setMode(mode === 'login' ? 'register' : 'login')}>
@@ -222,14 +243,25 @@ function Login({ onAuth }) {
 
 /* ---------- create (basic + advanced edit) ---------- */
 function TextEditor({ title, defaults, values, onChange }) {
+  const prefix = title.toLowerCase().replace(/[^a-z0-9]+/g, '-')
+  const renderInput = (key, index) => {
+    const id = `${prefix}-${key}${index === undefined ? '' : `-${index}`}`
+    return (
+      <div key={id}>
+        <label htmlFor={id}>{key}{index === undefined ? '' : ` #${index + 1}`}</label>
+        <input id={id} name={id} autoComplete="off"
+          value={index === undefined ? values[key] ?? '' : values[key]?.[index] ?? ''}
+          onChange={e => onChange(key, e.target.value, index)} />
+      </div>
+    )
+  }
   return (
     <>
       <h3>{title}</h3>
       <div className="grid">
         {Object.keys(defaults).map(k => Array.isArray(defaults[k])
-          ? defaults[k].map((_, i) => <div key={k + i}><label>{k} #{i + 1}</label>
-              <input value={values[k]?.[i] ?? ''} onChange={e => onChange(k, e.target.value, i)} /></div>)
-          : <div key={k}><label>{k}</label><input value={values[k] ?? ''} onChange={e => onChange(k, e.target.value)} /></div>)}
+          ? defaults[k].map((_, i) => renderInput(k, i))
+          : renderInput(k))}
       </div>
     </>
   )
@@ -267,14 +299,14 @@ function Create({ user }) {
       <h2>Create your surprise</h2>
       <p>Free ah try pannunga. Link venumna mattum last la login pannanum.</p>
       <div className="grid">
-        <div><label>Nickname (Happy Birthday ___)</label><input value={f.nick} onChange={set('nick')} /></div>
-        <div><label>From (letter la kila varum)</label><input value={f.from} onChange={set('from')} /></div>
-        <div><label>Secret PIN (4 digits)</label><input inputMode="numeric" maxLength={4} value={f.pin} onChange={e => setF({ ...f, pin: e.target.value.replace(/\D/g, '') })} /></div>
-        <div><label>Special day</label><input type="date" value={f.date} onChange={set('date')} /></div>
-        <div><label>Sky text line 1</label><input value={f.sky1} onChange={set('sky1')} /></div>
-        <div><label>Sky text line 2</label><input value={f.sky2} onChange={set('sky2')} /></div>
+        <div><label htmlFor="surprise-nick">Nickname (Happy Birthday ___)</label><input id="surprise-nick" name="nick" autoComplete="off" value={f.nick} onChange={set('nick')} /></div>
+        <div><label htmlFor="surprise-from">From (letter la kila varum)</label><input id="surprise-from" name="from" autoComplete="off" value={f.from} onChange={set('from')} /></div>
+        <div><label htmlFor="surprise-pin">Secret PIN (4 digits)</label><input id="surprise-pin" name="pin" inputMode="numeric" autoComplete="off" maxLength={4} value={f.pin} onChange={e => setF({ ...f, pin: e.target.value.replace(/\D/g, '') })} /></div>
+        <div><label htmlFor="surprise-date">Special day</label><input id="surprise-date" name="date" type="date" value={f.date} onChange={set('date')} /></div>
+        <div><label htmlFor="surprise-sky1">Sky text line 1</label><input id="surprise-sky1" name="sky1" autoComplete="off" value={f.sky1} onChange={set('sky1')} /></div>
+        <div><label htmlFor="surprise-sky2">Sky text line 2</label><input id="surprise-sky2" name="sky2" autoComplete="off" value={f.sky2} onChange={set('sky2')} /></div>
       </div>
-      <label>Letter</label><textarea value={f.letter} onChange={set('letter')} />
+      <label htmlFor="surprise-letter">Letter</label><textarea id="surprise-letter" name="letter" autoComplete="off" value={f.letter} onChange={set('letter')} />
 
       <div style={{ marginTop: 14 }}>
         <button type="button" className="alt" onClick={() => setAdv(!adv)}>{adv ? '▲ Close advanced edit' : '✏️ Edit all texts (Advanced)'}</button>
@@ -287,7 +319,7 @@ function Create({ user }) {
           <button type="button" className="alt" style={{ marginTop: 10 }} onClick={() => setF({ ...f, talk: DEFAULT_TALK, ui: DEFAULT_UI })}>Reset all texts to default</button>
         </div>
       )}
-      <p className="err">{err}</p>
+      <p className="err" role="alert" aria-live="polite">{err}</p>
       <div className="row">
         <button className="alt" onClick={showPreview}>▶ Free trial preview</button>
         <button onClick={getLink} disabled={busy}>Continue to submit</button>
@@ -301,10 +333,16 @@ function SubmitApplication() {
   const { id } = useParams()
   const [s, setS] = useState(null)
   const [err, setErr] = useState(''), [busy, setBusy] = useState(false), [showNotice, setShowNotice] = useState(false)
+  const load = async () => {
+    setErr('')
+    try { setS(await api(`/surprises/${id}`)) }
+    catch (e) { setErr(e.message) }
+  }
   useEffect(() => {
-    api(`/surprises/${id}`).then(setS).catch(e => setErr(e.message))
+    setS(null)
+    load()
   }, [id])
-  if (!s) return <p className="err">{err || 'Loading…'}</p>
+  if (!s) return <div role="status"><p className="err" aria-live="polite">{err || 'Loading…'}</p>{err && <button className="alt" onClick={load}>Try again</button>}</div>
   if (s.status !== 'draft' && !showNotice) return (
     <div className="card request-card">
       <span className="request-icon" aria-hidden="true">✓</span>
@@ -317,8 +355,8 @@ function SubmitApplication() {
   const submit = async () => {
     setBusy(true); setErr('')
     try {
-      await api(`/surprises/${id}/submit`, { method: 'POST' })
-      setS(current => ({ ...current, status: 'pending' }))
+      const result = await api(`/surprises/${id}/submit`, { method: 'POST' })
+      setS(current => ({ ...current, status: result.status }))
       setShowNotice(true)
     }
     catch (e) { setErr(e.message) }
@@ -329,7 +367,7 @@ function SubmitApplication() {
       <span className="request-icon" aria-hidden="true">✦</span>
       <h2>Submit your surprise application</h2>
       <p>Submit your application now. The admin will contact you on WhatsApp to manage your request and send your link.</p>
-      <p className="err">{err}</p>
+      <p className="err" role="alert" aria-live="polite">{err}</p>
       <button onClick={submit} disabled={busy}>{busy ? 'Submitting…' : 'Submit application'}</button>
       {showNotice && (
         <div className="modal"><div className="card request-modal">
@@ -349,12 +387,18 @@ function SubmitApplication() {
 /* ---------- my surprises ---------- */
 function My() {
   const [rows, setRows] = useState(null)
-  const load = () => api('/surprises/mine').then(setRows)
+  const [error, setError] = useState('')
+  const load = async () => {
+    setError('')
+    try { setRows(await api('/surprises/mine')) }
+    catch (e) { setError(e.message) }
+  }
   useEffect(() => { load() }, [])
-  if (!rows) return <p>Loading…</p>
+  if (!rows) return <div role="status"><p className="err" aria-live="polite">{error || 'Loading…'}</p>{error && <button className="alt" onClick={load}>Try again</button>}</div>
   return (
     <>
       <h2>My surprises</h2>
+      {error && <p className="err" role="alert">{error}</p>}
       {!rows.length && <p>Innum edhuvum create pannala. <Link to="/create">Create one</Link></p>}
       {rows.map(r => (
         <div className="card" key={r._id}>
@@ -364,7 +408,11 @@ function My() {
           </div>
           {r.status === 'draft' && <div className="row" style={{ marginTop: 10 }}>
             <Link className="btn" to={`/submit/${r._id}`}>Submit application</Link>
-            <button className="alt" onClick={async () => { await api(`/surprises/${r._id}`, { method: 'DELETE' }); load() }}>Delete</button>
+            <button className="alt" onClick={async () => {
+              if (!window.confirm('Delete this draft? This cannot be undone.')) return
+              try { await api(`/surprises/${r._id}`, { method: 'DELETE' }); await load() }
+              catch (e) { setError(e.message) }
+            }}>Delete</button>
           </div>}
           {r.status === 'pending' && <p>Your application is under review. The admin will contact you on WhatsApp.</p>}
           {['approved', 'submitted'].includes(r.status) && <p>Your application is approved. The admin will send your link via WhatsApp.</p>}
@@ -387,6 +435,7 @@ function Admin() {
   }
   useEffect(() => { load() }, [])
   const setStatus = async (id, status) => {
+    if (status === 'revoked' && !window.confirm('Move this application to rejected or revoked?')) return
     setBusyId(id); setError('')
     try { await api(`/admin/surprises/${id}/status`, { method: 'PATCH', body: { status } }); await load() }
     catch (e) { setError(e.message) }
@@ -408,7 +457,7 @@ function Admin() {
     return matchesStatus && matchesSearch
   })
   return (
-    <main className="admin-page">
+    <div className="admin-page">
       <header className="admin-heading">
         <div>
           <p className="eyebrow">ADMIN WORKSPACE</p>
@@ -499,27 +548,55 @@ function Admin() {
           {!visibleRows.length && <div className="admin-empty"><h3>No matching requests</h3><p>Try changing the search or selected filter.</p></div>}
         </div>
       </section>
-    </main>
+    </div>
   )
 }
 
 /* ---------- public surprise page ---------- */
 function Public() {
-  const { slug } = useParams(), tpl = useTemplate()
-  const [doc, setDoc] = useState(''), [bad, setBad] = useState(false)
+  const { slug } = useParams(), { tpl, error: templateError } = useTemplate()
+  const [doc, setDoc] = useState(''), [failure, setFailure] = useState(''), [attempt, setAttempt] = useState(0)
+  const frame = useRef(null)
   useEffect(() => {
     if (!tpl) return
-    api(`/public/${slug}`).then(r => setDoc(buildDoc(tpl, r.config))).catch(() => setBad(true))
-  }, [tpl, slug])
-  if (bad) return <div className="wrap"><h2>Link kidaikkala 😕</h2><p>Intha link illa or disable aagirukku.</p></div>
-  if (!doc) return <div className="wrap">Loading…</div>
-  return <iframe title="surprise" sandbox="allow-scripts allow-downloads" srcDoc={doc}
+    let active = true
+    setDoc('')
+    setFailure('')
+    api(`/public/${slug}`)
+      .then(r => { if (active) setDoc(buildDoc(tpl, { ui: r.ui }, true)) })
+      .catch(e => { if (active) setFailure(e.status === 404 ? 'not-found' : 'load-failed') })
+    return () => { active = false }
+  }, [tpl, slug, attempt])
+  useEffect(() => {
+    let active = true
+    const onMessage = async event => {
+      const target = frame.current?.contentWindow
+      if (!target || event.source !== target || event.data?.type !== 'verify-pin' ||
+          !/^\d{4}$/.test(event.data.pin)) return
+      try {
+        const result = await api(`/public/${slug}/verify-pin`, { method: 'POST', body: { pin: event.data.pin } })
+        if (active) target.postMessage({ type: 'pin-result', ok: true, config: templateConfig(result.config, true) }, '*')
+      } catch (e) {
+        if (active) target.postMessage({ type: 'pin-result', ok: false, status: e.status || 0, retryAfter: e.retryAfter }, '*')
+      }
+    }
+    window.addEventListener('message', onMessage)
+    return () => {
+      active = false
+      window.removeEventListener('message', onMessage)
+    }
+  }, [slug])
+  if (templateError) return <div className="wrap" role="alert"><h2>Surprise page unavailable</h2><p>{templateError}</p></div>
+  if (failure === 'not-found') return <div className="wrap"><h2>Link kidaikkala 😕</h2><p>Intha link illa or disable aagirukku.</p></div>
+  if (failure) return <div className="wrap" role="alert"><h2>Could not load this surprise</h2><p>Check your connection and try again.</p><button onClick={() => setAttempt(value => value + 1)}>Try again</button></div>
+  if (!doc) return <div className="wrap" role="status">Loading…</div>
+  return <iframe ref={frame} title="surprise" sandbox="allow-scripts allow-downloads" srcDoc={doc}
     style={{ position: 'fixed', inset: 0, width: '100%', height: '100%', border: 0 }} />
 }
 
 /* ---------- full-screen trial preview (own page) ---------- */
 function Preview() {
-  const nav = useNavigate(), tpl = useTemplate()
+  const nav = useNavigate(), { tpl, error: templateError } = useTemplate()
   const [ended, setEnded] = useState(false)
   const draft = (() => { try { return JSON.parse(localStorage.getItem('draft') || 'null') } catch { return null } })()
   useEffect(() => {
@@ -528,6 +605,7 @@ function Preview() {
     addEventListener('message', onMsg); return () => removeEventListener('message', onMsg)
   }, [])
   useEffect(() => { if (ended) { const t = setTimeout(() => nav('/create'), 7000); return () => clearTimeout(t) } }, [ended])
+  if (templateError) return <div className="wrap" role="alert"><p className="err">{templateError}</p><button onClick={() => nav('/create')}>Back to edit</button></div>
   if (!draft || !tpl) return <div className="wrap">Loading…</div>
   return (
     <>

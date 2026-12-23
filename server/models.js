@@ -14,3 +14,9 @@ export const Surprise = model('Surprise', new Schema({
   config: { type: Schema.Types.Mixed, required: true },
   status: { type: String, enum: ['draft', 'pending', 'approved', 'submitted', 'revoked'], default: 'draft' }
 }, { timestamps: true }))
+
+export const PinAttempt = model('PinAttempt', new Schema({
+  key: { type: String, required: true, unique: true },
+  attempts: { type: Number, min: 0 },
+  expiresAt: { type: Date, required: true, expires: 0 }
+}))
