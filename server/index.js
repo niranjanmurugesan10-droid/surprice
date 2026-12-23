@@ -23,6 +23,7 @@ if ((adminEmail && ADMIN_PASSWORD.length < 6) || (!adminEmail && ADMIN_PASSWORD)
 const app = express()
 app.set('trust proxy', 1)
 app.use(cors()); app.use(express.json({ limit: '300kb' }))
+app.get('/api/health', (_, res) => res.json({ status: 'ok' }))
 
 /* ---------- auth ---------- */
 const sign = u => jwt.sign({ id: u._id }, JWT_SECRET, { expiresIn: '30d' })
@@ -226,3 +227,5 @@ mongoose.connect(MONGO_URI).then(async () => {
   await ensureAdminAccount()
   app.listen(PORT, () => console.log(`Server running on http://localhost:${PORT}`))
 }).catch(e => { console.error('Server initialization failed:', e.message); process.exit(1) })
+
+export default app
