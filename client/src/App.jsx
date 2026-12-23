@@ -332,7 +332,7 @@ function Create({ user }) {
 function SubmitApplication() {
   const { id } = useParams()
   const [s, setS] = useState(null)
-  const [err, setErr] = useState(''), [busy, setBusy] = useState(false), [showNotice, setShowNotice] = useState(false)
+  const [err, setErr] = useState(''), [busy, setBusy] = useState(false)
   const load = async () => {
     setErr('')
     try { setS(await api(`/surprises/${id}`)) }
@@ -343,11 +343,17 @@ function SubmitApplication() {
     load()
   }, [id])
   if (!s) return <div role="status"><p className="err" aria-live="polite">{err || 'Loading…'}</p>{err && <button className="alt" onClick={load}>Try again</button>}</div>
-  if (s.status !== 'draft' && !showNotice) return (
+  if (s.status !== 'draft') return (
     <div className="card request-card">
       <span className="request-icon" aria-hidden="true">✓</span>
-      <h2>Application already submitted</h2>
-      <p>The admin will contact you on WhatsApp to manage your request and send your link.</p>
+      <h2>Application submitted</h2>
+      <p>{s.status === 'pending'
+        ? 'The admin will contact you on WhatsApp to manage your request and send your link.'
+        : s.status === 'approved'
+          ? 'Your application is approved. Check My surprises for the latest update.'
+          : s.status === 'revoked'
+            ? 'This application is not active. Check My surprises for more information.'
+            : 'Your application has already been submitted.'}</p>
       <Link to="/my">Go to My surprises</Link>
     </div>
   )
@@ -357,10 +363,9 @@ function SubmitApplication() {
     try {
       const result = await api(`/surprises/${id}/submit`, { method: 'POST' })
       setS(current => ({ ...current, status: result.status }))
-      setShowNotice(true)
     }
     catch (e) { setErr(e.message) }
-    setBusy(false)
+    finally { setBusy(false) }
   }
   return (
     <div className="card request-card">
@@ -368,18 +373,7 @@ function SubmitApplication() {
       <h2>Submit your surprise application</h2>
       <p>Submit your application now. The admin will contact you on WhatsApp to manage your request and send your link.</p>
       <p className="err" role="alert" aria-live="polite">{err}</p>
-      <button onClick={submit} disabled={busy}>{busy ? 'Submitting…' : 'Submit application'}</button>
-      {showNotice && (
-        <div className="modal"><div className="card request-modal">
-          <span className="request-icon" aria-hidden="true">✓</span>
-          <h2>Request submitted</h2>
-          <p>The admin will contact you on WhatsApp to manage your request and send your link.</p>
-          <div className="row" style={{ justifyContent: 'center', marginTop: 12 }}>
-            <button onClick={() => setShowNotice(false)}>Okay</button>
-            <Link className="btn alt" to="/my">My surprises</Link>
-          </div>
-        </div></div>
-      )}
+      <button type="button" onClick={submit} disabled={busy}>{busy ? 'Submitting…' : 'Submit application'}</button>
     </div>
   )
 }
@@ -388,6 +382,7 @@ function SubmitApplication() {
 function My() {
   const [rows, setRows] = useState(null)
   const [error, setError] = useState('')
+  const [deleteId, setDeleteId] = useState(''), [deletingId, setDeletingId] = useState('')
   const load = async () => {
     setError('')
     try { setRows(await api('/surprises/mine')) }
@@ -408,11 +403,16 @@ function My() {
           </div>
           {r.status === 'draft' && <div className="row" style={{ marginTop: 10 }}>
             <Link className="btn" to={`/submit/${r._id}`}>Submit application</Link>
-            <button className="alt" onClick={async () => {
-              if (!window.confirm('Delete this draft? This cannot be undone.')) return
-              try { await api(`/surprises/${r._id}`, { method: 'DELETE' }); await load() }
-              catch (e) { setError(e.message) }
-            }}>Delete</button>
+            {deleteId === r._id ? <div className="inline-confirm" role="group" aria-label="Confirm draft deletion">
+              <span>Delete this draft? This cannot be undone.</span>
+              <button type="button" disabled={deletingId === r._id} onClick={async () => {
+                setDeletingId(r._id); setError('')
+                try { await api(`/surprises/${r._id}`, { method: 'DELETE' }); setDeleteId(''); await load() }
+                catch (e) { setError(e.message) }
+                finally { setDeletingId('') }
+              }}>{deletingId === r._id ? 'Deleting…' : 'Confirm delete'}</button>
+              <button type="button" className="alt" disabled={deletingId === r._id} onClick={() => setDeleteId('')}>Cancel</button>
+            </div> : <button type="button" className="alt" onClick={() => setDeleteId(r._id)}>Delete</button>}
           </div>}
           {r.status === 'pending' && <p>Your application is under review. The admin will contact you on WhatsApp.</p>}
           {['approved', 'submitted'].includes(r.status) && <p>Your application is approved. The admin will send your link via WhatsApp.</p>}
@@ -427,7 +427,7 @@ function My() {
 function Admin() {
   const [rows, setRows] = useState(null), [copied, setCopied] = useState('')
   const [filter, setFilter] = useState('all'), [query, setQuery] = useState('')
-  const [error, setError] = useState(''), [busyId, setBusyId] = useState('')
+  const [error, setError] = useState(''), [busyId, setBusyId] = useState(''), [confirmingId, setConfirmingId] = useState('')
   const load = async () => {
     setError('')
     try { setRows(await api('/admin/requests')) }
@@ -435,11 +435,14 @@ function Admin() {
   }
   useEffect(() => { load() }, [])
   const setStatus = async (id, status) => {
-    if (status === 'revoked' && !window.confirm('Move this application to rejected or revoked?')) return
+    if (status === 'revoked') { setConfirmingId(id); return }
+    await updateStatus(id, status)
+  }
+  const updateStatus = async (id, status) => {
     setBusyId(id); setError('')
-    try { await api(`/admin/surprises/${id}/status`, { method: 'PATCH', body: { status } }); await load() }
+    try { await api(`/admin/surprises/${id}/status`, { method: 'PATCH', body: { status } }); setConfirmingId(''); await load() }
     catch (e) { setError(e.message) }
-    setBusyId('')
+    finally { setBusyId('') }
   }
   const copyLink = async (id, link) => {
     try { await navigator.clipboard.writeText(link); setCopied(id) }
@@ -541,6 +544,13 @@ function Admin() {
                 </button>
                 <a className="btn alt" href={`/s/${s.slug}`} target="_blank" rel="noreferrer">Open link</a>
               </>}
+              {confirmingId === s._id && <div className="inline-confirm" role="group" aria-label="Confirm application rejection">
+                <span>Reject or revoke this application?</span>
+                <button type="button" disabled={busyId === s._id} onClick={() => updateStatus(s._id, 'revoked')}>
+                  {busyId === s._id ? 'Updating…' : 'Confirm'}
+                </button>
+                <button type="button" className="alt" disabled={busyId === s._id} onClick={() => setConfirmingId('')}>Cancel</button>
+              </div>}
             </div>
           </article>
         )

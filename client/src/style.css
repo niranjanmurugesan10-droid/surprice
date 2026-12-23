@@ -6,7 +6,7 @@ nav b{color:#d6194a;margin-right:auto}nav a{color:#4a2040;text-decoration:none;f
 label{display:block;font-weight:600;margin:10px 0 4px}
 input,textarea{width:100%;padding:10px;border:1px solid #ffc2d3;border-radius:10px;font:inherit}
 textarea{min-height:200px}
-button,.btn{background:linear-gradient(135deg,#ff4d7d,#c80f45);color:#fff;border:0;border-radius:99px;padding:11px 22px;font:600 15px system-ui;cursor:pointer;text-decoration:none;display:inline-block}
+button,.btn{background:linear-gradient(135deg,#ff4d7d,#c80f45);color:#fff;border:0;border-radius:99px;padding:11px 22px;font:600 15px system-ui;line-height:1.35;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;max-width:100%;min-width:0;white-space:normal;overflow-wrap:anywhere;text-align:center}
 button.alt{background:#fff;color:#d6194a;border:2px solid #d6194a}button:disabled{opacity:.5}
 .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 @media(max-width:700px){.grid{grid-template-columns:1fr}}
@@ -24,7 +24,7 @@ details summary{cursor:pointer}
 @media(max-width:600px){
  .wrap{padding:10px}.card{padding:14px;border-radius:14px;margin:10px 0}
  nav{gap:10px;padding:10px 12px;font-size:14px}nav b{width:100%}
- .row>button,.row>.btn,.row>a.btn{flex:1 1 100%;text-align:center}
+ .row>button,.row>.btn,.row>a.btn{flex:1 1 100%;width:100%;text-align:center}
  h2{font-size:21px}
  textarea{min-height:160px}
 }
@@ -157,6 +157,8 @@ body{background:#fffaf8;color:#34232e}
 .admin-empty{padding:38px 12px;text-align:center}
 .admin-empty h3{margin:0;color:#594652}
 .admin-empty p{margin:8px 0 0;color:#8a7981;font-size:13px}
+.inline-confirm{display:flex;flex:1 1 100%;align-items:center;flex-wrap:wrap;gap:8px;min-width:0;padding:12px;border:1px solid #f0dce1;border-radius:12px;background:#fff8f8;color:#67545e;font-size:13px}
+.inline-confirm>span{flex:1 1 100%}
 .site-nav a:focus-visible,.hero-actions a:focus-visible,.landing a:focus-visible{outline:3px solid #d88ba0;outline-offset:4px}
 html{scroll-behavior:smooth;scroll-padding-top:88px}
 body{overflow-x:hidden}
@@ -235,6 +237,7 @@ input:focus-visible,textarea:focus-visible{border-color:#bd4b6b}
  .admin-fee{margin-left:auto}
  .admin-request-details{gap:12px 20px}
  .admin-request-actions button,.admin-request-actions .btn{flex:1 1 100%;text-align:center}
+ .inline-confirm>button,.admin-request-actions .inline-confirm button{flex:1 1 100%;width:100%}
 }
 @media(max-width:390px){
  .site-nav{padding:0 12px}
