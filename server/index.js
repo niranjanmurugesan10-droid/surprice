@@ -23,7 +23,10 @@ if ((adminEmail && ADMIN_PASSWORD.length < 6) || (!adminEmail && ADMIN_PASSWORD)
 const app = express()
 app.set('trust proxy', 1)
 app.use(cors()); app.use(express.json({ limit: '300kb' }))
-app.get('/api/health', (_, res) => res.json({ status: 'ok' }))
+app.get('/api/health', (_, res) => res.json({
+  status: 'ok',
+  revision: process.env.VERCEL_GIT_COMMIT_SHA || null
+}))
 
 /* ---------- auth ---------- */
 const sign = u => jwt.sign({ id: u._id }, JWT_SECRET, { expiresIn: '30d' })
