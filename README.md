@@ -10,7 +10,7 @@
 ## Vercel deployment
 Deploy the frontend and API as separate Vercel projects:
 
-- Frontend: use the repository root as the Root Directory. The root `vercel.json` builds `client/dist`.
+- Frontend: use `client` as the Root Directory. Its `vercel.json` handles SPA routing.
 - API: use `server` as the Root Directory and select the Express Framework Preset. Leave Build Command and Output Directory overrides unset; Vercel detects the Express app in `server/index.js`. The server build script validates the entrypoint syntax.
 - Add `MONGO_URI`, `JWT_SECRET`, `ADMIN_EMAIL`, and `ADMIN_PASSWORD` to the API project's environment variables.
 - Set `VITE_API_BASE_URL` in the frontend project's environment variables to the API deployment origin (no `/api` suffix), then redeploy the frontend.
